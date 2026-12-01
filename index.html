@@ -21,7 +21,6 @@
   header { height: 50px; display: flex; align-items: center; gap: 16px; padding: 0 18px; border-bottom: 2px solid var(--gold); }
   header h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: .5px; white-space: nowrap; }
   header .date { color: var(--ink-2); white-space: nowrap; }
-  header .note { margin-left: auto; color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   main { display: flex; height: calc(100% - 50px); }
 
   /* ---- 3D stage ---- */
@@ -38,8 +37,11 @@
   .seg button.on { background: var(--ink); color: #fff; }
   .hint { position: absolute; top: 12px; right: 12px; color: var(--ink-3); font-size: 12px; z-index: 5;
     background: rgba(255,255,255,.85); padding: 3px 8px; border-radius: 4px; }
-  .legend { position: absolute; left: 10px; bottom: 78px; z-index: 5; background: rgba(255,255,255,.93);
+  .legend { display: none; position: absolute; left: 10px; top: 48px; z-index: 5; background: rgba(255,255,255,.93);
     border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; font-size: 11.5px; line-height: 1.4; }
+  body.legend-on .legend { display: block; }
+  #mobCap { font-weight: 700; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #mobCap span { color: #8a6d2f; margin-right: 6px; }
   .legend .t { font-weight: 700; margin-bottom: 3px; }
   .legend div.row { display: flex; align-items: center; gap: 7px; margin: 2px 0; }
   .sw { width: 14px; height: 10px; border-radius: 2px; flex: none; border: 1px solid rgba(0,0,0,.15); }
@@ -72,41 +74,40 @@
   .chip.off { background: var(--warn-bg); color: var(--warn); }
   .chip.re { background: #e6eef6; color: #2f5a85; }
 
-  /* ---- sidebar ---- */
-  aside { width: 390px; flex: none; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: #fff; }
-  #stepCard { flex: none; padding: 10px 14px 10px; border-bottom: 1px solid var(--line); background: var(--bg-soft); }
-  #stepCard .no { color: #8a6d2f; font-weight: 700; font-size: 12px; }
-  #stepCard h3 { margin: 2px 0 4px; font-size: 15.5px; }
-  #stepCard .desc { min-height: 60px; }
-  #stepCard .ref { color: var(--ink-3); font-size: 11.5px; margin-top: 4px; }
-  .status { display: grid; grid-template-columns: 62px 1fr 62px 1fr; gap: 2px 8px; margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--line); font-size: 12px; }
-  .status b { color: var(--ink-3); font-weight: 400; }
-  .tabs { flex: none; display: flex; border-bottom: 1px solid var(--line); }
-  .tabs button { flex: 1; border: 0; background: #fff; padding: 7px 0; border-bottom: 2px solid transparent; color: var(--ink-2); }
-  .tabs button.on { border-bottom-color: var(--gold); color: var(--ink); font-weight: 700; }
-  .pane { display: none; flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px 12px; }
-  .pane.on { display: block; }
-  .pane h4, #tbcBox h4 { margin: 10px 0 5px; font-size: 13.5px; border-left: 3px solid var(--gold); padding-left: 7px; }
-  .pane h4:first-child { margin-top: 0; }
-  .pane p { margin: 4px 0; }
-  ol.flow { margin: 0; padding-left: 22px; }
-  ol.flow li { margin: 3px 0; padding: 2px 4px; border-radius: 4px; cursor: pointer; }
-  ol.flow li:hover { background: var(--bg-soft); }
-  ol.flow li.on { background: var(--gold-soft); }
-  ol.flow li .sub { color: var(--ink-3); font-size: 11.5px; }
-  .spec { display: grid; grid-template-columns: 96px 1fr; gap: 2px 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; }
-  .spec b { color: var(--ink-3); font-weight: 400; }
-  .src { color: var(--ink-3); font-size: 11.5px; }
-  .callout { background: var(--warn-bg); border-left: 3px solid var(--warn); padding: 6px 10px; border-radius: 0 4px 4px 0; margin: 6px 0; }
-  .callout.ok { background: var(--ok-bg); border-left-color: var(--ok); }
-  .tbc { border-bottom: 1.5px dashed var(--warn); }
-  .tbc::after { content: "待確認"; font-size: 10px; color: var(--warn); background: var(--warn-bg);
-    border: 1px solid #e8c9b3; border-radius: 3px; padding: 0 3px; margin-left: 3px; vertical-align: 1px; font-weight: 400; }
-  #tbcBox { flex: none; max-height: 36%; overflow-y: auto; border-top: 2px solid var(--line); padding: 6px 14px 10px; background: #fff; }
-  #tbcBox h4 { margin-top: 2px; }
-  .chk { margin: 0; padding-left: 4px; }
-  .chk li { list-style: none; position: relative; margin: 5px 0; padding-left: 18px; font-size: 12.5px; }
-  .chk li::before { content: ""; position: absolute; left: -2px; top: 4px; width: 11px; height: 11px; border: 1.5px solid var(--warn); border-radius: 2px; }
+
+  /* ---- phone / small tablet: bigger tap targets and text; controls scroll sideways instead of wrapping over the scene ---- */
+  @media (max-width: 820px), (max-height: 520px) {
+    html, body { font-size: 15px; }
+    header { height: 44px; padding: 0 12px; }
+    header h1 { font-size: 16px; white-space: normal; letter-spacing: 0; }
+    main { height: calc(100% - 44px); }
+    .ctrl { right: 8px; left: 8px; top: 8px; gap: 6px; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .ctrl::-webkit-scrollbar { display: none; }
+    .seg { flex: none; }
+    .seg .cap { display: none; }
+    .seg button { padding: 7px 11px; font-size: 14px; white-space: nowrap; }
+    .hint { display: none; }
+    .legend { font-size: 13px; }
+    .tl { left: 6px; right: 6px; bottom: 6px; padding: 6px 8px; }
+    .tl #btnPlay { padding: 6px 12px; font-size: 15px; }
+    .steps button { padding: 6px 0; font-size: 15px; }
+    .steps button .nm { display: none; }
+    #mobCap { font-size: 14px; margin-bottom: 5px; }
+    .lbl { font-size: 12.5px; }
+    .lbl.floor { font-size: 14px; }
+  }
+  /* phone held sideways: only ~340px of height, so shrink the chrome to leave room for the scene */
+  @media (max-height: 520px) and (orientation: landscape) {
+    header { height: 30px; }
+    header h1 { font-size: 14px; }
+    main { height: calc(100% - 30px); }
+    #mobCap { display: none; }
+    .seg button { padding: 4px 10px; font-size: 13px; }
+    .tl { padding: 4px 8px; }
+    .tl #btnPlay { padding: 3px 10px; font-size: 14px; }
+    .steps { margin-top: 4px; }
+    .steps button { padding: 2px 0; font-size: 14px; }
+  }
 </style>
 <script type="importmap">
 {
@@ -120,8 +121,6 @@
 <body>
 <header>
   <h1>瑞立登 AMR 跨樓層搬運模擬（示意 Rev.A）</h1>
-  <span class="date">2026-12-01</span>
-  <span class="note">場景配置為示意，待客戶提供樓層平面圖；動畫時間為示意，非實際節拍</span>
 </header>
 <main>
   <div id="stage">
@@ -141,6 +140,7 @@
       <div class="seg" id="destSeg">
         <span class="cap">目的樓層</span>
       </div>
+      <div class="seg"><button id="btnLegend">圖例</button></div>
     </div>
     <div class="hint">拖曳旋轉・右鍵平移・滾輪縮放</div>
     <div class="legend">
@@ -154,6 +154,7 @@
       <div class="row"><span class="sw" style="background:#e0b84a"></span>行駛路徑（示意）</div>
     </div>
     <div class="tl">
+      <div id="mobCap"></div>
       <div class="row1">
         <button id="btnPlay">▶ 播放</button>
         <input type="range" id="scrub" min="0" max="1000" value="0">
@@ -162,96 +163,6 @@
     </div>
   </div>
 
-  <aside>
-    <div id="stepCard">
-      <div class="no" id="scNo"></div>
-      <h3 id="scTitle"></h3>
-      <div class="desc" id="scDesc"></div>
-      <div class="ref" id="scRef"></div>
-      <div class="status">
-        <b>AMR 位置</b><span id="stFloor"></span>
-        <b>頂升</b><span id="stLift"></span>
-        <b>網路</b><span id="stNet"></span>
-        <b>電梯 A</b><span id="stLiftCar"></span>
-      </div>
-    </div>
-    <div class="tabs" id="tabs">
-      <button data-tab="flow" class="on">流程</button>
-      <button data-tab="spec">規格</button>
-      <button data-tab="notes">現場紀錄</button>
-    </div>
-    <div class="pane on" id="pane-flow">
-      <ol class="flow" id="flowList"></ol>
-      <p class="src" style="margin-top:8px">電梯流程依 KUKA.AMR Fleet 2.15 手冊 §5.12.2「通過 ECS 控制電梯」；電梯介接由第三方電梯介面廠商執行。</p>
-    </div>
-    <div class="pane" id="pane-spec">
-      <h4>KUKA KMP 400i（產品手冊）</h4>
-      <div class="spec">
-        <b>外形 長×寬×高</b><span>850 × 550 × 265 mm</span>
-        <b>最小轉彎直徑</b><span>850 mm</span>
-        <b>額定負載</b><span>400 kg</span>
-        <b>自重</b><span>120 kg</span>
-        <b>運行速度</b><span>負載 1.0 m/s／空載 1.5 m/s</span>
-        <b>定位精度</b><span>±10 mm, ±1°（SLAM）／±5 mm, ±0.5°（QR）</span>
-        <b>導航</b><span>雷射 SLAM／二維碼／紋理導航</span>
-        <b>舉升</b><span>電動頂升，行程 <span class="tbc" id="specStroke"></span></span>
-        <b>通過性</b><span>過坎 5 mm、過溝 35 mm、爬坡 5%</span>
-        <b>電池</b><span>LFP，續航 8 h，充電 &lt;1.5 h（有線）</span>
-      </div>
-      <h4>SMT 大料架（AGV 版，新圖面）</h4>
-      <div class="spec">
-        <b>外形</b><span>1160（長）× 857（寬）× 1736（高）mm</span>
-        <b>頂升面離地</b><span>285 mm（AMR 高 265，餘隙 20 mm）</span>
-        <b>層架</b><span>兩層滾輪層架（約 369／1054 mm）</span>
-        <b>旋轉掃掠</b><span>對角 ≈ 1.44 m（AMR 本體 0.85 m）</span>
-        <b>周轉小車</b><span>430 × 724 × 1381.5 mm，可掛於料架側</span>
-      </div>
-      <div class="callout">料架越大，原地旋轉掃掠圓越大，通道與電梯廳要留更多空間（現場提到「料架不能做太大台」）。</div>
-      <h4>電梯（本頁假設值）</h4>
-      <div class="spec">
-        <b>車廂 寬×深</b><span class="tbc" id="specCab"></span>
-        <b>門寬</b><span class="tbc" id="specDoor"></span>
-        <b>台數</b><span>2 座，首期只控 1 座</span>
-        <b>門禁</b><span>刷卡機，需提供旁路／解鎖訊號 <span class="tbc">總務確認</span></span>
-      </div>
-    </div>
-    <div class="pane" id="pane-notes">
-      <h4>需求（現場口述）</h4>
-      <ul style="margin:0;padding-left:18px">
-        <li>AMR 頂升料架，跨樓層送到指定位置（1F→3F、3F→4F）。</li>
-        <li>4F 有一個站點（電梯出來直走右轉）。</li>
-        <li>下午約 3 點統一送料上線；叫車方式可為按鈕或線邊平板／觸控螢幕。</li>
-        <li>走客戶自有內網；IT 單位後續加入評估 Wi-Fi。</li>
-      </ul>
-      <h4>網路與電梯</h4>
-      <ul style="margin:0;padding-left:18px">
-        <li>電梯內無網路：進梯前先下發換層指令，出梯後重新上線。</li>
-        <li>訊號不良處 AMR 會退回上一個可連線的點位；需實測各樓層 Wi-Fi dB 值。</li>
-        <li>電梯有門禁刷卡機，電梯介面廠商以旁路方式直接控梯。</li>
-      </ul>
-      <h4>料架</h4>
-      <ul style="margin:0;padding-left:18px">
-        <li>現有台車為圓管、層距不一，建議標準化為 2～3 種（最多 5 種）。</li>
-        <li>頂升接觸面建議改平面（方管或平板），比圓管穩。</li>
-      </ul>
-      <p class="src">來源：2026-12-01 現場錄音整理；細節以整理文件為準。</p>
-    </div>
-    <div id="tbcBox">
-      <h4>待確認清單</h4>
-      <ol class="chk">
-        <li><b>停靠樓層</b>：1F→3F、3F→4F 為主；2F 是否需停靠（錄音一段提 2F→3F）。</li>
-        <li><b>樓層平面圖</b>：倉庫、電梯廳、產線站點實際位置（本頁為示意配置）。</li>
-        <li><b>電梯尺寸</b>：車廂寬深、門寬、載重、平層精度；門檻縫需符合過坎 ≤5 mm、過溝 ≤35 mm、坡度 ≤5%。</li>
-        <li><b>門禁訊號</b>：刷卡機旁路／解鎖訊號由總務確認；電梯介面廠商接線方式。</li>
-        <li><b>頂升行程</b>：本頁假設 60 mm，需 KUKA 確認料架腳輪可離地。</li>
-        <li><b>Wi-Fi 涵蓋</b>：各樓層電梯廳、走道、產線實測 dB；內網是否需另設 switch。</li>
-        <li><b>料架標準化</b>：統一為 2～3 型；頂升面改平面；總重（料架＋料）需 ≤ 400 kg。</li>
-        <li><b>周轉小車</b>：是否掛在料架上一起搭電梯。</li>
-        <li><b>出梯方式</b>：單門電梯需直線倒車出梯，或有貫通門可直行。</li>
-        <li><b>叫車介面</b>：按鈕或平板；是否串接 Material Kiting 看板。</li>
-      </ol>
-    </div>
-  </aside>
 </main>
 
 <script type="module">
@@ -367,6 +278,7 @@ function pipe(a, b, r, m, parent) {
 }
 // labels: floor = floor index or null; minor labels only show on the focused floor
 const allLabels = [];
+const NARROW = matchMedia('(max-width: 820px), (max-height: 520px)');
 function label(html, cls, x, y, z, parent, opt = {}) {
   const div = document.createElement('div');
   div.className = 'lbl ' + cls;
@@ -551,7 +463,7 @@ E.centersX.forEach((cx, ei) => {
   });
   doorSets.push(set);
   CONFIG.floors.forEach((f, lv) => label(isA ? '電梯 A<small>（AMR 用）</small>' : '電梯 B<small>（首期只控 1 座）</small>', isA ? 'gold' : 'gray',
-    cx, E.doorH + 0.55, CONFIG.lobbyWallZ + 0.1, floorGroups[lv], { floor: lv, minor: true, detail: !isA }));
+    cx, E.doorH + 0.55, CONFIG.lobbyWallZ + 0.1, floorGroups[lv], { floor: lv, minor: true, detail: !isA }).userData.lobby = true);
 });
 function setDoor(ei, lv, open) {
   const d = doorSets[ei][lv];
@@ -789,24 +701,12 @@ function apply(s) {
   }
   const [nt, nc] = NET[s.net];
   amrLabel.element.innerHTML = `KMP 400i<br><span class="chip ${nc}">${nt}</span>`;
-  // sidebar
   if (s.step !== lastStep) {
     lastStep = s.step;
-    const st = STEPS[s.step];
-    document.getElementById('scNo').textContent = `步驟 ${s.step + 1} / ${STEPS.length}`;
-    document.getElementById('scTitle').textContent = st.t.replace('目的樓層', CONFIG.floors[dest].label);
-    document.getElementById('scDesc').textContent = st.d;
-    document.getElementById('scRef').textContent = '對應：' + st.ref;
+    const title = STEPS[s.step].t.replace('目的樓層', CONFIG.floors[dest].label);
+    document.getElementById('mobCap').innerHTML = `<span>${s.step + 1}/${STEPS.length}</span>${title}`;
     document.querySelectorAll('#stepBtns button').forEach((b, i) => { b.classList.toggle('on', i === s.step); b.classList.toggle('done', i < s.step); });
-    document.querySelectorAll('#flowList li').forEach((li, i) => li.classList.toggle('on', i === s.step));
   }
-  const lvR = Math.round(s.level);
-  const inCab = Math.abs(s.x - P.liftNode[0]) < 0.05 && s.z < CONFIG.lobbyWallZ - 0.6;
-  document.getElementById('stFloor').textContent = inCab ? `電梯內（${s.level % 1 === 0 ? CONFIG.floors[lvR].label : '移動中'}）` : CONFIG.floors[lvR].label;
-  document.getElementById('stLift').textContent = s.lift > 0.03 ? '頂升中（料架離地）' : (s.carry ? '對位中' : '下降');
-  document.getElementById('stNet').innerHTML = `<span class="chip ${nc}">${nt}</span>`;
-  const anyOpen = s.doors.findIndex(d => d > 0.05);
-  document.getElementById('stLiftCar').textContent = (s.cab % 1 === 0 ? `停 ${CONFIG.floors[s.cab].label}` : '運行中') + (anyOpen >= 0 ? '・開門' : '・關門');
   updateVisibility();
 }
 
@@ -828,6 +728,8 @@ function updateVisibility() {
     if (fl !== null) vis = floorGroups[fl].visible && (!l.userData.minor || fl === f);
     if (l.userData.detail && floorMode === 'all' && viewMode === 'oblique') vis = false;
     if (l.userData.special === '2f') vis = floorMode === 'all' && (viewMode === 'oblique' || viewMode === 'section');
+    // on a phone the overview shrinks the lobby to a few cm, where these piled onto the AMR label; the legend covers them
+    if (NARROW.matches && floorMode === 'all' && viewMode === 'oblique' && (l.userData.special === '2f' || l.userData.lobby)) vis = false;
     // CSS2DRenderer does not hide labels of hidden parents, so walk up explicitly
     let p = l.parent;
     while (p && vis) { if (!p.visible) vis = false; p = p.parent; }
@@ -858,6 +760,9 @@ function setView(name, instant = false) {
   mat.doorA.opacity = mat.doorB.opacity = see ? 0.45 : 1;
   const v = viewPose(name);
   const to = { pos: new THREE.Vector3(...v.pos), tgt: new THREE.Vector3(...v.tgt) };
+  // poses were framed for a ~16:9 stage; a portrait phone would crop the shaft and line, so pull back
+  const k = Math.min(2.2, Math.max(1, 1.6 / camera.aspect));
+  if (k > 1) to.pos.sub(to.tgt).multiplyScalar(name === 'follow' || name === 'section' ? Math.sqrt(k) : k).add(to.tgt);
   if (instant) { camera.position.copy(to.pos); controls.target.copy(to.tgt); controls.update(); tween = null; return; }
   tween = { t: 0, from: { pos: camera.position.clone(), tgt: controls.target.clone() }, to };
 }
@@ -877,24 +782,13 @@ function setPlaying(p) {
 btnPlay.addEventListener('click', () => { if (!playing && simT >= tl.T) setTime(0); setPlaying(!playing); });
 scrub.addEventListener('input', () => { setPlaying(false); setTime(scrub.value / 1000 * tl.T); });
 const stepBtns = document.getElementById('stepBtns');
-const flowList = document.getElementById('flowList');
 STEPS.forEach((st, i) => {
   const b = document.createElement('button');
-  b.textContent = `${i + 1} ${st.t.split('：')[0].split(' → ')[0]}`;
+  b.innerHTML = `${i + 1}<span class="nm"> ${st.t.split('：')[0].split(' → ')[0]}</span>`;
   b.title = st.t;
   b.addEventListener('click', () => setPhase(i + 1));
   stepBtns.appendChild(b);
-  const li = document.createElement('li');
-  li.innerHTML = `<b>${st.t}</b><div class="sub">${st.ref}</div>`;
-  li.addEventListener('click', () => setPhase(i + 1));
-  flowList.appendChild(li);
 });
-{
-  const li = document.createElement('li');
-  li.innerHTML = `<b>目的樓層切換（3F／4F）</b><div class="sub">上方「目的樓層」切換；3F→4F 跨層亦為步驟 3～6 同一流程</div>`;
-  li.style.cursor = 'default';
-  flowList.appendChild(li);
-}
 function setPhase(step) {   // 1-based
   setPlaying(false);
   setTime(stepTime(tl, step - 1));
@@ -931,19 +825,18 @@ function setFloors(m) {
 }
 floorSeg.querySelectorAll('button').forEach(b => b.addEventListener('click', () => setFloors(b.dataset.floor)));
 document.querySelectorAll('#viewSeg button').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
-document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => {
-  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
-  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + b.dataset.tab));
-}));
-document.getElementById('specStroke').textContent = `${Math.round(CONFIG.amr.liftStroke * 1000)} mm（本頁假設）`;
-document.getElementById('specCab').textContent = `${E.cabinW * 1000} × ${E.cabinD * 1000} mm（本頁假設）`;
-document.getElementById('specDoor').textContent = `${E.doorW * 1000} mm（本頁假設）`;
+document.getElementById('btnLegend').addEventListener('click', e => {
+  e.currentTarget.classList.toggle('on', document.body.classList.toggle('legend-on'));
+});
 
 // ================= resize & loop =================
 function resize() {
   const w = stage.clientWidth, h = stage.clientHeight;
   renderer.setSize(w, h); labelRenderer.setSize(w, h);
+  const prev = camera.aspect;
   camera.aspect = w / h; camera.updateProjectionMatrix();
+  // phone rotated: re-frame for the new aspect (small changes, e.g. mobile URL bar, keep the user's orbit)
+  if (viewMode && Math.abs(camera.aspect - prev) > 0.3) setView(viewMode, true);
 }
 new ResizeObserver(resize).observe(stage);
 resize();
