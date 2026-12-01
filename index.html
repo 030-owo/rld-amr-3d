@@ -762,7 +762,9 @@ function setView(name, instant = false) {
   const to = { pos: new THREE.Vector3(...v.pos), tgt: new THREE.Vector3(...v.tgt) };
   // poses were framed for a ~16:9 stage; a portrait phone would crop the shaft and line, so pull back
   const k = Math.min(2.2, Math.max(1, 1.6 / camera.aspect));
-  if (k > 1) to.pos.sub(to.tgt).multiplyScalar(name === 'follow' || name === 'section' ? Math.sqrt(k) : k).add(to.tgt);
+  // follow stays close: backing off pushed the camera up through the slab above and showed its underside
+  const kk = name === 'follow' ? 1 : name === 'section' ? Math.sqrt(k) : k;
+  if (kk > 1) to.pos.sub(to.tgt).multiplyScalar(kk).add(to.tgt);
   if (instant) { camera.position.copy(to.pos); controls.target.copy(to.tgt); controls.update(); tween = null; return; }
   tween = { t: 0, from: { pos: camera.position.clone(), tgt: controls.target.clone() }, to };
 }
