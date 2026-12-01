@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>瑞立登 AMR 跨樓層搬運模擬（示意 Rev.A）</title>
+<style>
+  :root {
+    --ink: #2a2521; --ink-2: #5a524b; --ink-3: #8a8178;
+    --gold: #c4a668; --gold-soft: #f3ecdc;
+    --line: #e6e1d8; --bg-soft: #faf8f4;
+    --warn: #a4522a; --warn-bg: #fbefe4;
+    --ok: #3f6b4a; --ok-bg: #e9f2ea;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; color: var(--ink);
+    font-family: "Microsoft JhengHei", "Noto Sans TC", sans-serif; font-size: 13px; line-height: 1.5; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+
+  header { height: 50px; display: flex; align-items: center; gap: 16px; padding: 0 18px; border-bottom: 2px solid var(--gold); }
+  header h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: .5px; white-space: nowrap; }
+  header .date { color: var(--ink-2); white-space: nowrap; }
+  header .note { margin-left: auto; color: var(--ink-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  main { display: flex; height: calc(100% - 50px); }
+
+  /* ---- 3D stage ---- */
+  #stage { position: relative; flex: 1; min-width: 0; background: #fbfaf7; overflow: hidden; }
+  #stage canvas { display: block; }
+  /* z-index makes #labels its own stacking context, so CSS2DRenderer's per-label z-index can't rise above the controls */
+  #labels { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+  .ctrl { position: absolute; top: 10px; left: 10px; right: 230px; display: flex; gap: 8px; flex-wrap: wrap; z-index: 5; }
+  .seg { display: inline-flex; border: 1px solid #cfc8bc; border-radius: 6px; overflow: hidden; background: #fff; }
+  .seg .cap { padding: 5px 8px; color: var(--ink-3); border-right: 1px solid #e3ddd2; background: var(--bg-soft); }
+  .seg button { border: 0; background: #fff; padding: 5px 11px; border-right: 1px solid #e3ddd2; }
+  .seg button:last-child { border-right: 0; }
+  .seg button:hover { background: var(--bg-soft); }
+  .seg button.on { background: var(--ink); color: #fff; }
+  .hint { position: absolute; top: 12px; right: 12px; color: var(--ink-3); font-size: 12px; z-index: 5;
+    background: rgba(255,255,255,.85); padding: 3px 8px; border-radius: 4px; }
+  .legend { position: absolute; left: 10px; bottom: 78px; z-index: 5; background: rgba(255,255,255,.93);
+    border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; font-size: 11.5px; line-height: 1.4; }
+  .legend .t { font-weight: 700; margin-bottom: 3px; }
+  .legend div.row { display: flex; align-items: center; gap: 7px; margin: 2px 0; }
+  .sw { width: 14px; height: 10px; border-radius: 2px; flex: none; border: 1px solid rgba(0,0,0,.15); }
+  .sw.ring { border-radius: 50%; background: transparent; border: 2px solid; }
+
+  /* timeline */
+  .tl { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 6; background: rgba(255,255,255,.96);
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px 8px; box-shadow: 0 1px 4px rgba(0,0,0,.06); }
+  .tl .row1 { display: flex; align-items: center; gap: 10px; }
+  .tl #btnPlay { border: 1px solid var(--ink); background: var(--ink); color: #fff; border-radius: 5px; padding: 3px 12px; min-width: 64px; }
+  .tl input[type=range] { flex: 1; accent-color: #c4a668; }
+  .steps { display: flex; gap: 4px; margin-top: 6px; }
+  .steps button { flex: 1; border: 1px solid #ddd6ca; background: #fff; border-radius: 4px; padding: 2px 4px; font-size: 12px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+  .steps button.on { background: var(--gold-soft); border-color: var(--gold); color: var(--ink); font-weight: 700; }
+  .steps button.done { color: var(--ink-3); }
+
+  /* 3D labels */
+  .lbl { pointer-events: none; padding: 1px 7px; border-radius: 4px; font-size: 11.5px; background: #fff;
+    border: 1.5px solid #9a958e; color: var(--ink); white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.12); line-height: 1.35; text-align: center; }
+  .lbl.floor { font-size: 15px; font-weight: 700; border: 0; border-left: 4px solid var(--gold); border-radius: 2px; padding: 1px 9px; }
+  .lbl.gold { border-color: var(--gold); background: var(--gold-soft); }
+  .lbl.gray { border-color: #a9abae; background: #f1f1f1; color: var(--ink-2); }
+  .lbl.warn { border-color: #d9a685; background: var(--warn-bg); color: var(--warn); }
+  .lbl.amr { font-weight: 700; border-color: var(--ink); }
+  .lbl small { font-weight: 400; color: var(--ink-3); }
+  .chip { display: inline-block; margin-top: 2px; padding: 0 6px; border-radius: 8px; font-size: 11px; font-weight: 700; }
+  .chip.on { background: var(--ok-bg); color: var(--ok); }
+  .chip.pre { background: var(--gold-soft); color: #7a6230; }
+  .chip.off { background: var(--warn-bg); color: var(--warn); }
+  .chip.re { background: #e6eef6; color: #2f5a85; }
+
+  /* ---- sidebar ---- */
+  aside { width: 390px; flex: none; border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; background: #fff; }
+  #stepCard { flex: none; padding: 10px 14px 10px; border-bottom: 1px solid var(--line); background: var(--bg-soft); }
+  #stepCard .no { color: #8a6d2f; font-weight: 700; font-size: 12px; }
+  #stepCard h3 { margin: 2px 0 4px; font-size: 15.5px; }
+  #stepCard .desc { min-height: 60px; }
+  #stepCard .ref { color: var(--ink-3); font-size: 11.5px; margin-top: 4px; }
+  .status { display: grid; grid-template-columns: 62px 1fr 62px 1fr; gap: 2px 8px; margin-top: 8px; padding-top: 7px; border-top: 1px dashed var(--line); font-size: 12px; }
+  .status b { color: var(--ink-3); font-weight: 400; }
+  .tabs { flex: none; display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { flex: 1; border: 0; background: #fff; padding: 7px 0; border-bottom: 2px solid transparent; color: var(--ink-2); }
+  .tabs button.on { border-bottom-color: var(--gold); color: var(--ink); font-weight: 700; }
+  .pane { display: none; flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px 12px; }
+  .pane.on { display: block; }
+  .pane h4, #tbcBox h4 { margin: 10px 0 5px; font-size: 13.5px; border-left: 3px solid var(--gold); padding-left: 7px; }
+  .pane h4:first-child { margin-top: 0; }
+  .pane p { margin: 4px 0; }
+  ol.flow { margin: 0; padding-left: 22px; }
+  ol.flow li { margin: 3px 0; padding: 2px 4px; border-radius: 4px; cursor: pointer; }
+  ol.flow li:hover { background: var(--bg-soft); }
+  ol.flow li.on { background: var(--gold-soft); }
+  ol.flow li .sub { color: var(--ink-3); font-size: 11.5px; }
+  .spec { display: grid; grid-template-columns: 96px 1fr; gap: 2px 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; }
+  .spec b { color: var(--ink-3); font-weight: 400; }
+  .src { color: var(--ink-3); font-size: 11.5px; }
+  .callout { background: var(--warn-bg); border-left: 3px solid var(--warn); padding: 6px 10px; border-radius: 0 4px 4px 0; margin: 6px 0; }
+  .callout.ok { background: var(--ok-bg); border-left-color: var(--ok); }
+  .tbc { border-bottom: 1.5px dashed var(--warn); }
+  .tbc::after { content: "待確認"; font-size: 10px; color: var(--warn); background: var(--warn-bg);
+    border: 1px solid #e8c9b3; border-radius: 3px; padding: 0 3px; margin-left: 3px; vertical-align: 1px; font-weight: 400; }
+  #tbcBox { flex: none; max-height: 36%; overflow-y: auto; border-top: 2px solid var(--line); padding: 6px 14px 10px; background: #fff; }
+  #tbcBox h4 { margin-top: 2px; }
+  .chk { margin: 0; padding-left: 4px; }
+  .chk li { list-style: none; position: relative; margin: 5px 0; padding-left: 18px; font-size: 12.5px; }
+  .chk li::before { content: ""; position: absolute; left: -2px; top: 4px; width: 11px; height: 11px; border: 1.5px solid var(--warn); border-radius: 2px; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<header>
+  <h1>瑞立登 AMR 跨樓層搬運模擬（示意 Rev.A）</h1>
+  <span class="date">2026-12-01</span>
+  <span class="note">場景配置為示意，待客戶提供樓層平面圖；動畫時間為示意，非實際節拍</span>
+</header>
+<main>
+  <div id="stage">
+    <div class="ctrl">
+      <div class="seg" id="viewSeg">
+        <span class="cap">視角</span>
+        <button data-view="oblique" class="on">斜視</button>
+        <button data-view="top">俯視</button>
+        <button data-view="follow">跟隨 AMR</button>
+        <button data-view="section">電梯剖面</button>
+      </div>
+      <div class="seg" id="floorSeg">
+        <span class="cap">樓層</span>
+        <button data-floor="all" class="on">全部</button>
+        <button data-floor="follow">AMR 所在層</button>
+      </div>
+      <div class="seg" id="destSeg">
+        <span class="cap">目的樓層</span>
+      </div>
+    </div>
+    <div class="hint">拖曳旋轉・右鍵平移・滾輪縮放</div>
+    <div class="legend">
+      <div class="t">圖例</div>
+      <div class="row"><span class="sw" style="background:#ffffff"></span>KUKA KMP 400i（頂升式 AMR）</div>
+      <div class="row"><span class="sw" style="background:#d8d4ca"></span>SMT 大料架（AGV 版）1160×857×1736</div>
+      <div class="row"><span class="sw" style="background:#c4a668"></span>AMR 使用的電梯 A</div>
+      <div class="row"><span class="sw" style="background:#b9bcc0"></span>電梯 B（首期不控）</div>
+      <div class="row"><span class="sw ring" style="border-color:#c4a668"></span>料架旋轉掃掠 Ø1.44 m</div>
+      <div class="row"><span class="sw ring" style="border-color:#2a2521"></span>AMR 本體旋轉 Ø0.85 m</div>
+      <div class="row"><span class="sw" style="background:#e0b84a"></span>行駛路徑（示意）</div>
+    </div>
+    <div class="tl">
+      <div class="row1">
+        <button id="btnPlay">▶ 播放</button>
+        <input type="range" id="scrub" min="0" max="1000" value="0">
+      </div>
+      <div class="steps" id="stepBtns"></div>
+    </div>
+  </div>
+
+  <aside>
+    <div id="stepCard">
+      <div class="no" id="scNo"></div>
+      <h3 id="scTitle"></h3>
+      <div class="desc" id="scDesc"></div>
+      <div class="ref" id="scRef"></div>
+      <div class="status">
+        <b>AMR 位置</b><span id="stFloor"></span>
+        <b>頂升</b><span id="stLift"></span>
+        <b>網路</b><span id="stNet"></span>
+        <b>電梯 A</b><span id="stLiftCar"></span>
+      </div>
+    </div>
+    <div class="tabs" id="tabs">
+      <button data-tab="flow" class="on">流程</button>
+      <button data-tab="spec">規格</button>
+      <button data-tab="notes">現場紀錄</button>
+    </div>
+    <div class="pane on" id="pane-flow">
+      <ol class="flow" id="flowList"></ol>
+      <p class="src" style="margin-top:8px">電梯流程依 KUKA.AMR Fleet 2.15 手冊 §5.12.2「通過 ECS 控制電梯」；電梯介接由第三方電梯介面廠商執行。</p>
+    </div>
+    <div class="pane" id="pane-spec">
+      <h4>KUKA KMP 400i（產品手冊）</h4>
+      <div class="spec">
+        <b>外形 長×寬×高</b><span>850 × 550 × 265 mm</span>
+        <b>最小轉彎直徑</b><span>850 mm</span>
+        <b>額定負載</b><span>400 kg</span>
+        <b>自重</b><span>120 kg</span>
+        <b>運行速度</b><span>負載 1.0 m/s／空載 1.5 m/s</span>
+        <b>定位精度</b><span>±10 mm, ±1°（SLAM）／±5 mm, ±0.5°（QR）</span>
+        <b>導航</b><span>雷射 SLAM／二維碼／紋理導航</span>
+        <b>舉升</b><span>電動頂升，行程 <span class="tbc" id="specStroke"></span></span>
+        <b>通過性</b><span>過坎 5 mm、過溝 35 mm、爬坡 5%</span>
+        <b>電池</b><span>LFP，續航 8 h，充電 &lt;1.5 h（有線）</span>
+      </div>
+      <h4>SMT 大料架（AGV 版，新圖面）</h4>
+      <div class="spec">
+        <b>外形</b><span>1160（長）× 857（寬）× 1736（高）mm</span>
+        <b>頂升面離地</b><span>285 mm（AMR 高 265，餘隙 20 mm）</span>
+        <b>層架</b><span>兩層滾輪層架（約 369／1054 mm）</span>
+        <b>旋轉掃掠</b><span>對角 ≈ 1.44 m（AMR 本體 0.85 m）</span>
+        <b>周轉小車</b><span>430 × 724 × 1381.5 mm，可掛於料架側</span>
+      </div>
+      <div class="callout">料架越大，原地旋轉掃掠圓越大，通道與電梯廳要留更多空間（現場提到「料架不能做太大台」）。</div>
+      <h4>電梯（本頁假設值）</h4>
+      <div class="spec">
+        <b>車廂 寬×深</b><span class="tbc" id="specCab"></span>
+        <b>門寬</b><span class="tbc" id="specDoor"></span>
+        <b>台數</b><span>2 座，首期只控 1 座</span>
+        <b>門禁</b><span>刷卡機，需提供旁路／解鎖訊號 <span class="tbc">總務確認</span></span>
+      </div>
+    </div>
+    <div class="pane" id="pane-notes">
+      <h4>需求（現場口述）</h4>
+      <ul style="margin:0;padding-left:18px">
+        <li>AMR 頂升料架，跨樓層送到指定位置（1F→3F、3F→4F）。</li>
+        <li>4F 有一個站點（電梯出來直走右轉）。</li>
+        <li>下午約 3 點統一送料上線；叫車方式可為按鈕或線邊平板／觸控螢幕。</li>
+        <li>走客戶自有內網；IT 單位後續加入評估 Wi-Fi。</li>
+      </ul>
+      <h4>網路與電梯</h4>
+      <ul style="margin:0;padding-left:18px">
+        <li>電梯內無網路：進梯前先下發換層指令，出梯後重新上線。</li>
+        <li>訊號不良處 AMR 會退回上一個可連線的點位；需實測各樓層 Wi-Fi dB 值。</li>
+        <li>電梯有門禁刷卡機，電梯介面廠商以旁路方式直接控梯。</li>
+      </ul>
+      <h4>料架</h4>
+      <ul style="margin:0;padding-left:18px">
+        <li>現有台車為圓管、層距不一，建議標準化為 2～3 種（最多 5 種）。</li>
+        <li>頂升接觸面建議改平面（方管或平板），比圓管穩。</li>
+      </ul>
+      <p class="src">來源：2026-12-01 現場錄音整理；細節以整理文件為準。</p>
+    </div>
+    <div id="tbcBox">
+      <h4>待確認清單</h4>
+      <ol class="chk">
+        <li><b>停靠樓層</b>：1F→3F、3F→4F 為主；2F 是否需停靠（錄音一段提 2F→3F）。</li>
+        <li><b>樓層平面圖</b>：倉庫、電梯廳、產線站點實際位置（本頁為示意配置）。</li>
+        <li><b>電梯尺寸</b>：車廂寬深、門寬、載重、平層精度；門檻縫需符合過坎 ≤5 mm、過溝 ≤35 mm、坡度 ≤5%。</li>
+        <li><b>門禁訊號</b>：刷卡機旁路／解鎖訊號由總務確認；電梯介面廠商接線方式。</li>
+        <li><b>頂升行程</b>：本頁假設 60 mm，需 KUKA 確認料架腳輪可離地。</li>
+        <li><b>Wi-Fi 涵蓋</b>：各樓層電梯廳、走道、產線實測 dB；內網是否需另設 switch。</li>
+        <li><b>料架標準化</b>：統一為 2～3 型；頂升面改平面；總重（料架＋料）需 ≤ 400 kg。</li>
+        <li><b>周轉小車</b>：是否掛在料架上一起搭電梯。</li>
+        <li><b>出梯方式</b>：單門電梯需直線倒車出梯，或有貫通門可直行。</li>
+        <li><b>叫車介面</b>：按鈕或平板；是否串接 Material Kiting 看板。</li>
+      </ol>
+    </div>
+  </aside>
+</main>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+// ================= CONFIG（示意，待客戶平面圖）=================
+// 單位：公尺。標示 tbc 者為本頁假設值，非客戶或原廠確認。
+const CONFIG = {
+  floors: [
+    { label: '1F', kind: 'warehouse', title: '1F 倉庫・叫料暫存區' },
+    { label: '3F', kind: 'line', title: '3F SMT／組裝產線' },
+    { label: '4F', kind: 'line', title: '4F 產線站點' },
+  ],
+  floorSpacing: 5.6,          // 顯示用層距（非實際樓高）
+  plate: { x0: -1, x1: 18, z0: -4, z1: 6.5 },
+  lobbyWallZ: -4.0,
+  elevator: {
+    cabinW: 1.6, cabinD: 2.4, doorW: 1.3, doorH: 2.1,   // tbc
+    centersX: [2.0, 4.6],                                // [A=AMR 用, B=首期不控]
+  },
+  amr: { L: 0.85, W: 0.55, H: 0.265, liftStroke: 0.06 /* tbc */, turnDia: 0.85 },
+  rack: { L: 1.16, W: 0.857, H: 1.736, contactY: 0.285, shelfY: [0.369, 1.054] },
+  cart: { L: 0.43, W: 0.724, H: 1.3815 },
+  bin: { s: 0.355, h: 0.563 },
+  // 路徑節點（示意）
+  pts: {
+    home1F: [12.8, 1.0], staging: [10.0, 1.0], turn1F: [2.0, 1.0],
+    liftWait: [2.0, -2.6], liftNode: [2.0, -5.35],
+    turnLine: [9.0, -2.6], drop: [9.0, 1.2], exit: [9.0, -0.8],
+  },
+};
+const E = CONFIG.elevator, P = CONFIG.pts;
+const RACK_DIAG = Math.hypot(CONFIG.rack.L, CONFIG.rack.W);
+const CLEAR = CONFIG.rack.contactY - CONFIG.amr.H;          // 0.02 m
+const fy = (lv) => lv * CONFIG.floorSpacing;
+
+// ================= three.js setup =================
+const stage = document.getElementById('stage');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setClearColor(0xfbfaf7);
+stage.prepend(renderer.domElement);
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.domElement.id = 'labels';
+stage.appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 300);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0xd8d2c6, 1.7));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(8, 20, 12);
+scene.add(sun);
+
+const M = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.05, ...o });
+const T = (color, opacity, o = {}) => M(color, { transparent: true, opacity, depthWrite: false, ...o });
+const mat = {
+  epoxy: M(0x5c9a45, { roughness: 0.45 }), epoxyT: T(0x5c9a45, 0.5),
+  tile: M(0xefede7, { roughness: 0.9 }), tileT: T(0xefede7, 0.55),
+  slabEdge: M(0xb9b4aa),
+  wall: T(0xd9d6cf, 0.55, { side: THREE.DoubleSide }),
+  yellow: M(0xe8c22a), black: M(0x222222), blueTape: M(0x2f6fd0),
+  pallet: M(0x6fae4a), crate: M(0x2b2b2b), carton: M(0xc8a27a),
+  screen: M(0x3a5fd0, { emissive: 0x23409a, emissiveIntensity: 0.5 }), tv: M(0x1e1e1e),
+  pipe: M(0xe6dfcd, { roughness: 0.5 }), joint: M(0x2a2a2a),
+  rackPipe: M(0xcfcbc2, { metalness: 0.35, roughness: 0.45 }),
+  track: M(0x8d9095, { metalness: 0.4 }),
+  plate: M(0x5a5e63, { metalness: 0.4 }),
+  greenTop: M(0x3f7a4a), binBlue: T(0x3b6fd8, 0.42), binSolid: M(0x2f63c8),
+  wheel: M(0x333333), caster: M(0x9aa0a6, { metalness: 0.6 }),
+  amrWhite: M(0xf6f6f4, { roughness: 0.4 }), amrBlack: M(0x1d1d1f, { roughness: 0.5 }),
+  amrOrange: M(0xe8641c, { roughness: 0.4 }), glass: M(0x0e0e10, { roughness: 0.15, metalness: 0.4 }),
+  estop: M(0xd42a20), estopBase: M(0xf2c12e),
+  shaftA: M(0xc4a668, { metalness: 0.3, roughness: 0.4 }), shaftB: M(0xb9bcc0, { metalness: 0.3 }),
+  cabWallA: T(0xd8cfb8, 0.32, { side: THREE.DoubleSide }), cabWallB: T(0xc9cbce, 0.3, { side: THREE.DoubleSide }),
+  cabFloor: M(0x6d6a66), doorA: M(0xbfc3c7, { metalness: 0.7, roughness: 0.3, transparent: true }), doorB: M(0xa9acaf, { metalness: 0.5, transparent: true }),
+  shaftBack: T(0xe8e4dc, 0.35, { side: THREE.DoubleSide }),
+  code: M(0x111111), codeWhite: M(0xffffff), reader: M(0x3d4a5c), readerLed: M(0x47d16b, { emissive: 0x2a9a45 }),
+  path: new THREE.MeshBasicMaterial({ color: 0xe0b84a, transparent: true, opacity: 0.85 }),
+  ringRack: new THREE.MeshBasicMaterial({ color: 0xc4a668, side: THREE.DoubleSide, transparent: true, opacity: 0.95 }),
+  ringRackFill: new THREE.MeshBasicMaterial({ color: 0xc4a668, side: THREE.DoubleSide, transparent: true, opacity: 0.12, depthWrite: false }),
+  ringAmr: new THREE.MeshBasicMaterial({ color: 0x2a2521, side: THREE.DoubleSide }),
+  zone: new THREE.MeshBasicMaterial({ color: 0xc4a668, transparent: true, opacity: 0.22, depthWrite: false }),
+  zoneLine: M(0xc4a668),
+  callLamp: M(0x666666), callLampOn: M(0xffb02e, { emissive: 0xff9a00, emissiveIntensity: 1.2 }),
+  scan: new THREE.MeshBasicMaterial({ color: 0x3aa0ff, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide }),
+};
+
+function box(w, h, d, m, x = 0, y = 0, z = 0, parent) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+  mesh.position.set(x, y, z);
+  if (parent) parent.add(mesh);
+  return mesh;
+}
+function cyl(r, h, m, x, y, z, parent, seg = 14) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg), m);
+  mesh.position.set(x, y, z);
+  if (parent) parent.add(mesh);
+  return mesh;
+}
+const _up = new THREE.Vector3(0, 1, 0);
+function pipe(a, b, r, m, parent) {
+  const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
+  const len = va.distanceTo(vb);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), m);
+  mesh.position.copy(va).add(vb).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(_up, vb.clone().sub(va).normalize());
+  parent.add(mesh);
+  return mesh;
+}
+// labels: floor = floor index or null; minor labels only show on the focused floor
+const allLabels = [];
+function label(html, cls, x, y, z, parent, opt = {}) {
+  const div = document.createElement('div');
+  div.className = 'lbl ' + cls;
+  div.innerHTML = html;
+  const obj = new CSS2DObject(div);
+  obj.position.set(x, y, z);
+  parent.add(obj);
+  // detail labels are hidden in the zoomed-out all-floor overview to avoid clutter
+  obj.userData = { floor: opt.floor ?? null, minor: !!opt.minor, detail: !!opt.detail };
+  allLabels.push(obj);
+  return obj;
+}
+
+// ================= floors =================
+const floorGroups = [];
+const { x0, x1, z0, z1 } = CONFIG.plate;
+const PW = x1 - x0, PD = z1 - z0, PCX = (x0 + x1) / 2, PCZ = (z0 + z1) / 2;
+
+function stripe(parent, xa, za, xb, zb, w = 0.1) {
+  // yellow/black hazard tape on the floor between two points (axis-aligned)
+  const len = Math.hypot(xb - xa, zb - za), n = Math.max(1, Math.round(len / 0.3));
+  const alongX = Math.abs(xb - xa) > Math.abs(zb - za);
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n;
+    const x = xa + (xb - xa) * t, z = za + (zb - za) * t;
+    box(alongX ? len / n : w, 0.008, alongX ? w : len / n, i % 2 ? mat.black : mat.yellow, x, 0.004, z, parent);
+  }
+}
+function lobbyWall(g, lv) {
+  const W = CONFIG.lobbyWallZ, h = 2.8, dh = E.doorH;
+  const holes = E.centersX.map(c => [c - E.doorW / 2, c + E.doorW / 2]);
+  let xs = -1;
+  const ends = [];
+  holes.forEach(([a, b]) => { ends.push([xs, a]); xs = b; });
+  ends.push([xs, 7.2]);
+  ends.forEach(([a, b]) => box(b - a, h, 0.14, mat.wall, (a + b) / 2, h / 2, W, g));
+  holes.forEach(([a, b]) => box(b - a, h - dh, 0.14, mat.wall, (a + b) / 2, dh + (h - dh) / 2, W, g));
+  // wall code (relocalisation marker) to the right of door A, card reader to the left
+  const cx = E.centersX[0];
+  const code = new THREE.Group();
+  box(0.22, 0.22, 0.01, mat.codeWhite, 0, 0, 0, code);
+  [[-0.06, 0.06], [0.06, 0.06], [-0.06, -0.06], [0.03, -0.03], [0.07, -0.07], [-0.01, 0.0]].forEach(([u, v]) => box(0.045, 0.045, 0.012, mat.code, u, v, 0.001, code));
+  code.position.set(cx + E.doorW / 2 + 0.3, 0.45, W + 0.08);
+  g.add(code);
+  const reader = box(0.09, 0.14, 0.04, mat.reader, cx - E.doorW / 2 - 0.25, 1.2, W + 0.09, g);
+  box(0.02, 0.02, 0.01, mat.readerLed, 0, 0.045, 0.022, reader);
+  const lamp = box(0.12, 0.05, 0.03, mat.callLamp, cx, dh + 0.12, W + 0.09, g);
+  g.userData.wallCode = code; g.userData.callLamp = lamp;
+  label('牆碼<small>（出梯重定位）</small>', '', cx + E.doorW / 2 + 0.3, 0.85, W + 0.1, g, { floor: lv, minor: true, detail: true });
+  if (lv === 0) label('門禁刷卡機<br><small>旁路訊號待總務確認</small>', 'warn', cx - E.doorW / 2 - 1.3, 1.05, W + 0.6, g, { floor: lv, minor: true, detail: true });
+}
+function pallet(g, x, z, rows, kind) {
+  box(1.2, 0.14, 1.0, mat.pallet, x, 0.07, z, g);
+  for (let i = 0; i < rows; i++) {
+    const y = 0.14 + i * 0.3 + 0.15;
+    if (kind === 'crate') { box(0.58, 0.28, 0.46, mat.crate, x - 0.3, y, z - 0.24, g); box(0.58, 0.28, 0.46, mat.crate, x + 0.3, y, z - 0.24, g);
+      box(0.58, 0.28, 0.46, mat.crate, x - 0.3, y, z + 0.24, g); box(0.58, 0.28, 0.46, mat.crate, x + 0.3, y, z + 0.24, g); }
+    else box(1.1, 0.28, 0.9, mat.carton, x, y, z, g);
+  }
+}
+function warehouseFloor(g, lv) {
+  // pallets / ESD crates
+  pallet(g, 14.0, -2.6, 5, 'crate'); pallet(g, 15.4, -2.6, 4, 'carton'); pallet(g, 16.8, -2.6, 5, 'crate');
+  pallet(g, 14.0, 4.6, 3, 'carton'); pallet(g, 15.4, 4.6, 5, 'crate'); pallet(g, 16.8, 4.6, 4, 'carton');
+  stripe(g, 13.2, -1.7, 17.6, -1.7); stripe(g, 13.2, 3.7, 17.6, 3.7); stripe(g, 13.2, -1.7, 13.2, -3.6); stripe(g, 13.2, 3.7, 13.2, 6.2);
+  label('倉庫棧板區', '', 15.4, 2.0, -2.6, g, { floor: lv, minor: true, detail: true });
+  // staging area (call-in)
+  const [sx, sz] = P.staging;
+  box(1.9, 0.004, 1.5, mat.zone, sx, 0.006, sz, g);
+  stripe(g, sx - 0.95, sz - 0.75, sx + 0.95, sz - 0.75, 0.06); stripe(g, sx - 0.95, sz + 0.75, sx + 0.95, sz + 0.75, 0.06);
+  stripe(g, sx - 0.95, sz - 0.75, sx - 0.95, sz + 0.75, 0.06); stripe(g, sx + 0.95, sz - 0.75, sx + 0.95, sz + 0.75, 0.06);
+  label('叫料暫存區<br><small>staging area for call in</small>', 'gold', sx, 0.15, sz + 1.15, g, { floor: lv, minor: true });
+  // Material Kiting board on the lobby wall
+  const tv = box(1.3, 0.75, 0.06, mat.tv, 6.2, 2.0, CONFIG.lobbyWallZ + 0.11, g);
+  box(1.22, 0.67, 0.01, mat.screen, 0, 0, 0.033, tv);
+  label('Material Kiting 看板', '', 6.2, 2.55, CONFIG.lobbyWallZ + 0.2, g, { floor: lv, minor: true, detail: true });
+  // existing manual kitting cart (current state) near wall
+  smallCart(g, 7.6, -3.3, 0.5, 0.67, 1.49, true);
+  label('現有人推料車<small>（50×67×149）</small>', 'gray', 7.6, 1.75, -3.3, g, { floor: lv, minor: true, detail: true });
+}
+function workstation(g, x, z) {
+  const w = 1.2, d = 0.75, h = 0.85, r = 0.016;
+  const xs = [x - w / 2 + 0.03, x + w / 2 - 0.03], zs = [z - d / 2 + 0.03, z + d / 2 - 0.03];
+  xs.forEach(px => zs.forEach(pz => pipe([px, 0, pz], [px, pz > z ? 1.85 : h, pz], r, mat.pipe, g)));
+  box(w, 0.035, d, mat.greenTop, x, h, z, g);
+  xs.forEach(px => pipe([px, 0.12, zs[0]], [px, 0.12, zs[1]], r, mat.pipe, g));
+  pipe([xs[0], 0.12, zs[0]], [xs[1], 0.12, zs[0]], r, mat.pipe, g);
+  pipe([xs[0], 1.85, zs[1]], [xs[1], 1.85, zs[1]], r, mat.pipe, g);
+  pipe([xs[0], 1.35, zs[1]], [xs[1], 1.35, zs[1]], r, mat.pipe, g);
+  for (let i = 0; i < 3; i++) box(0.26, 0.12, 0.18, mat.binSolid, x - 0.36 + i * 0.36, 1.43, zs[1] - 0.08, g);
+  box(0.5, 0.06, 0.12, mat.tv, x, 1.0, zs[1] - 0.12, g); // tool / PDU strip
+}
+function lineFloor(g, lv) {
+  for (let i = 0; i < 7; i++) workstation(g, 5.6 + i * 1.6, 3.6);
+  // blue floor tape
+  box(12.2, 0.006, 0.05, mat.blueTape, 10.4, 0.004, 2.75, g);
+  box(12.2, 0.006, 0.05, mat.blueTape, 10.4, 0.004, 5.4, g);
+  label(lv === 1 ? 'SMT／組裝產線（示意）' : '產線站點（示意：出梯直走右轉）', '', 13.6, 2.25, 3.6, g, { floor: lv, minor: true });
+  // drop point
+  const [dx, dz] = P.drop;
+  box(1.5, 0.004, 1.8, mat.zone, dx, 0.006, dz, g);
+  label('線邊料架停放點', 'gold', dx - 1.55, 0.15, dz - 0.5, g, { floor: lv, minor: true });
+  // turnover cart (line-side only)
+  smallCart(g, dx + 1.45, dz + 0.1, CONFIG.cart.L, CONFIG.cart.W, CONFIG.cart.H, false);
+  label('周轉小車 430×724<br><small>是否隨料架上電梯 待確認</small>', 'warn', dx + 1.45, 1.65, dz + 0.8, g, { floor: lv, minor: true, detail: true });
+}
+function smallCart(g, x, z, L, W, H, cream) {
+  const m = cream ? mat.pipe : mat.rackPipe, r = 0.014;
+  const hx = L / 2 - 0.02, hz = W / 2 - 0.02;
+  [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]].forEach(([u, v]) => {
+    pipe([x + u, 0.11, z + v], [x + u, H, z + v], r, m, g);
+    cyl(0.045, 0.025, mat.wheel, x + u, 0.05, z + v, g).rotation.x = Math.PI / 2;
+  });
+  [0.16, 0.6, H].forEach(y => {
+    pipe([x - hx, y, z - hz], [x + hx, y, z - hz], r, m, g); pipe([x - hx, y, z + hz], [x + hx, y, z + hz], r, m, g);
+    pipe([x - hx, y, z - hz], [x - hx, y, z + hz], r, m, g); pipe([x + hx, y, z - hz], [x + hx, y, z + hz], r, m, g);
+  });
+  box(L - 0.04, 0.02, W - 0.04, mat.greenTop, x, 0.6, z, g);
+  box(L - 0.04, 0.02, W - 0.04, mat.greenTop, x, 0.16, z, g);
+  box(Math.min(0.4, L - 0.08), 0.22, Math.min(0.55, W - 0.1), mat.binSolid, x, 0.73, z, g);
+}
+
+CONFIG.floors.forEach((f, lv) => {
+  const g = new THREE.Group();
+  g.position.y = fy(lv);
+  scene.add(g);
+  floorGroups.push(g);
+  const isWh = f.kind === 'warehouse';
+  // slab: upper floors translucent so lower floors stay readable
+  const slabMat = lv === 0 ? (isWh ? mat.epoxy : mat.tile) : (isWh ? mat.epoxyT : mat.tileT);
+  box(PW, 0.08, PD, slabMat, PCX, -0.04, PCZ, g);
+  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(PW, 0.08, PD)),
+    new THREE.LineBasicMaterial({ color: 0x9a958e }));
+  edge.position.set(PCX, -0.04, PCZ); g.add(edge);
+  lobbyWall(g, lv);
+  if (isWh) warehouseFloor(g, lv); else lineFloor(g, lv);
+  // front-right corner: away from the shaft, the AMR route and the legend
+  label(f.title, 'floor', x1 - 1.8, 0.1, z1 - 0.4, g, { floor: lv });
+});
+// 2F is not part of the confirmed route; mark the gap on the shaft
+label('2F 不停靠？<small>（待確認）</small>', 'warn', E.centersX[0] - 1.35, fy(0.5) + 0.6, -5.35, scene, { floor: null }).userData.special = '2f';
+
+// ================= elevators =================
+const cabZ = (CONFIG.lobbyWallZ - 0.1) - E.cabinD / 2 - 0.05;   // cabin centre z
+const topY = fy(CONFIG.floors.length - 1) + 2.9;
+// shaft structure lives in its own group so single-floor views can drop it (it spans every floor)
+const shaftGroup = new THREE.Group();
+scene.add(shaftGroup);
+const cabins = [], doorSets = [];
+E.centersX.forEach((cx, ei) => {
+  const isA = ei === 0;
+  const sm = isA ? mat.shaftA : mat.shaftB;
+  const hx = E.cabinW / 2 + 0.1, zf = CONFIG.lobbyWallZ - 0.08, zb = cabZ - E.cabinD / 2 - 0.1;
+  [[cx - hx, zf], [cx + hx, zf], [cx - hx, zb], [cx + hx, zb]].forEach(([x, z]) => box(0.06, topY + 0.2, 0.06, sm, x, (topY + 0.2) / 2 - 0.2, z, shaftGroup));
+  box(hx * 2, topY + 0.2, 0.02, mat.shaftBack, cx, (topY + 0.2) / 2 - 0.2, zb, shaftGroup);
+  // open top frame (no solid cap) so the cabin stays visible from the top view
+  [zf, zb].forEach(z => box(hx * 2 + 0.06, 0.05, 0.05, sm, cx, topY, z, shaftGroup));
+  [cx - hx, cx + hx].forEach(x => box(0.05, 0.05, Math.abs(zf - zb), sm, x, topY, (zf + zb) / 2, shaftGroup));
+  // cabin
+  const cab = new THREE.Group();
+  const wm = isA ? mat.cabWallA : mat.cabWallB;
+  box(E.cabinW, 0.06, E.cabinD, mat.cabFloor, 0, -0.03, 0, cab);
+  box(0.03, 2.4, E.cabinD, wm, -E.cabinW / 2, 1.2, 0, cab);
+  box(0.03, 2.4, E.cabinD, wm, E.cabinW / 2, 1.2, 0, cab);
+  box(E.cabinW, 2.4, 0.03, wm, 0, 1.2, -E.cabinD / 2, cab);
+  box(E.cabinW, 0.05, E.cabinD, isA ? mat.shaftA : mat.shaftB, 0, 2.42, 0, cab);
+  // frame edges so the translucent cabin reads as a box
+  const ed = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(E.cabinW, 2.45, E.cabinD)),
+    new THREE.LineBasicMaterial({ color: isA ? 0x9c8248 : 0x8d9095 }));
+  ed.position.y = 1.2; cab.add(ed);
+  cab.position.set(cx, 0, cabZ);
+  scene.add(cab);
+  cabins.push(cab);
+  // landing doors on every floor (two panels each)
+  const set = [];
+  CONFIG.floors.forEach((f, lv) => {
+    const pw = E.doorW / 2;
+    const dm = isA ? mat.doorA : mat.doorB;
+    const l = box(pw, E.doorH, 0.04, dm, cx - pw / 2, E.doorH / 2, CONFIG.lobbyWallZ - 0.1, floorGroups[lv]);
+    const r = box(pw, E.doorH, 0.04, dm, cx + pw / 2, E.doorH / 2, CONFIG.lobbyWallZ - 0.1, floorGroups[lv]);
+    set.push({ l, r, cx, pw });
+  });
+  doorSets.push(set);
+  CONFIG.floors.forEach((f, lv) => label(isA ? '電梯 A<small>（AMR 用）</small>' : '電梯 B<small>（首期只控 1 座）</small>', isA ? 'gold' : 'gray',
+    cx, E.doorH + 0.55, CONFIG.lobbyWallZ + 0.1, floorGroups[lv], { floor: lv, minor: true, detail: !isA }));
+});
+function setDoor(ei, lv, open) {
+  const d = doorSets[ei][lv];
+  d.l.position.x = d.cx - d.pw / 2 - open * d.pw * 0.95;
+  d.r.position.x = d.cx + d.pw / 2 + open * d.pw * 0.95;
+}
+
+// ================= rack (SMT 大料架 AGV 版) =================
+function buildRack() {
+  const R = CONFIG.rack, g = new THREE.Group(), r = 0.014, m = mat.rackPipe;
+  const hx = R.L / 2 - 0.02, hz = R.W / 2 - 0.02;
+  const C = [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]];
+  C.forEach(([x, z]) => {
+    pipe([x, 0.15, z], [x, R.H, z], r, m, g);
+    box(0.06, 0.03, 0.06, mat.caster, x, 0.135, z, g);
+    box(0.012, 0.06, 0.012, mat.caster, x, 0.09, z, g);
+    const w = cyl(0.05, 0.03, mat.wheel, x, 0.05, z, g); w.rotation.x = Math.PI / 2;
+  });
+  const ring = (y) => {
+    pipe([-hx, y, -hz], [hx, y, -hz], r, m, g); pipe([-hx, y, hz], [hx, y, hz], r, m, g);
+    pipe([-hx, y, -hz], [-hx, y, hz], r, m, g); pipe([hx, y, -hz], [hx, y, hz], r, m, g);
+  };
+  // long sides low rail (outside AMR width) – short ends stay open above the AMR for entry
+  pipe([-hx, 0.2, -hz], [hx, 0.2, -hz], r, m, g); pipe([-hx, 0.2, hz], [hx, 0.2, hz], r, m, g);
+  // flat lift contact plate (bottom face at contactY) on two cross tubes
+  const cy = R.contactY;
+  [-0.27, 0.27].forEach(x => box(0.035, 0.035, R.W - 0.05, mat.plate, x, cy + 0.012 + 0.0175, 0, g));
+  box(0.62, 0.012, 0.46, mat.plate, 0, cy + 0.006, 0, g);
+  R.shelfY.forEach(y => {
+    ring(y);
+    for (let i = 0; i < 6; i++) { const z = -hz + 0.06 + i * ((2 * hz - 0.12) / 5); box(2 * hx - 0.04, 0.02, 0.03, mat.track, 0, y + 0.01, z, g); }
+  });
+  [0.72, 1.4].forEach(y => { pipe([-hx, y, -hz], [hx, y, -hz], r, m, g); pipe([-hx, y, hz], [hx, y, hz], r, m, g); });
+  ring(R.H);
+  // bins 355 × 355 × 563 (3 along length × 2 deep, both shelves)
+  const B = CONFIG.bin;
+  R.shelfY.forEach(y => {
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) {
+      const bm = box(B.s - 0.01, B.h, B.s - 0.01, mat.binBlue, -B.s + i * B.s, y + 0.02 + B.h / 2, -B.s / 2 + j * B.s, g);
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(bm.geometry), new THREE.LineBasicMaterial({ color: 0x2b55a8 }));
+      bm.add(e);
+    }
+  });
+  return g;
+}
+const rack = buildRack();
+scene.add(rack);
+
+// ================= AMR (KUKA KMP 400i) =================
+function buildAmr() {
+  const A = CONFIG.amr, g = new THREE.Group();
+  box(A.L, 0.035, A.W, mat.amrBlack, 0, 0.045, 0, g);                       // bumper strip
+  box(A.L - 0.03, 0.17, A.W - 0.02, mat.amrWhite, 0, 0.145, 0, g);          // body
+  box(0.05, 0.11, A.W - 0.12, mat.amrBlack, A.L / 2 - 0.02, 0.13, 0, g);    // front black band
+  box(0.012, 0.035, A.W - 0.2, mat.glass, A.L / 2 + 0.008, 0.16, 0, g);     // laser window
+  box(0.04, 0.08, A.W - 0.16, mat.amrBlack, -A.L / 2 + 0.02, 0.13, 0, g);   // rear band
+  [-1, 1].forEach(s => {
+    const t = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.011, 8, 28), mat.amrOrange);
+    t.position.set(0.02, 0.11, s * (A.W / 2 - 0.004)); g.add(t);
+    box(0.09, 0.012, 0.004, mat.amrOrange, A.L / 2 - 0.13, 0.17, s * (A.W / 2 - 0.004), g);
+  });
+  const es = cyl(0.022, 0.03, mat.estopBase, A.L / 2 - 0.08, 0.235, A.W / 2 - 0.08, g); cyl(0.014, 0.02, mat.estop, 0, 0.022, 0, es);
+  const lift = new THREE.Group();
+  box(A.L - 0.07, 0.03, A.W - 0.05, mat.amrBlack, 0, A.H - 0.015, 0, lift);
+  box(0.12, 0.004, 0.08, mat.glass, 0.25, A.H + 0.001, 0.1, lift);
+  g.add(lift);
+  g.userData.lift = lift;
+  return g;
+}
+const amr = buildAmr();
+scene.add(amr);
+const amrLabel = label('', 'amr', 0, 2.25, 0, amr, { floor: null });
+
+// rotation sweep rings (rack diagonal vs AMR body)
+const ringGroup = new THREE.Group();
+{
+  const rr = RACK_DIAG / 2, ra = CONFIG.amr.turnDia / 2;
+  const a = new THREE.Mesh(new THREE.RingGeometry(rr - 0.03, rr, 64), mat.ringRack); a.rotation.x = -Math.PI / 2; ringGroup.add(a);
+  const af = new THREE.Mesh(new THREE.CircleGeometry(rr - 0.03, 64), mat.ringRackFill); af.rotation.x = -Math.PI / 2; ringGroup.add(af);
+  const b = new THREE.Mesh(new THREE.RingGeometry(ra - 0.02, ra, 48), mat.ringAmr); b.rotation.x = -Math.PI / 2; b.position.y = 0.002; ringGroup.add(b);
+  label(`料架掃掠 Ø${RACK_DIAG.toFixed(2)} m<br><small>AMR 本體 Ø${CONFIG.amr.turnDia.toFixed(2)} m</small>`, 'gold', rr + 0.55, 0.05, rr * 0.4, ringGroup, { floor: null });
+}
+ringGroup.visible = false;
+scene.add(ringGroup);
+// scan beam (wall code relocalisation)
+const scanBeam = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.3, 24, 1, true), mat.scan);
+scanBeam.visible = false;
+scene.add(scanBeam);
+
+// ================= paths =================
+const pathGroups = [];
+function drawPath(lv, pts) {
+  const g = new THREE.Group();
+  for (let i = 0; i < pts.length - 1; i++) {
+    const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+    const len = Math.hypot(bx - ax, bz - az);
+    const n = Math.floor(len / 0.35);
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n;
+      const d = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(bx - ax) > 0.01 ? 0.18 : 0.05, 0.006, Math.abs(bz - az) > 0.01 ? 0.18 : 0.05), mat.path);
+      d.position.set(ax + (bx - ax) * t, 0.012, az + (bz - az) * t);
+      g.add(d);
+    }
+  }
+  floorGroups[lv].add(g);
+  pathGroups.push(g);
+}
+
+// ================= timeline =================
+const lerp = (a, b, k) => a + (b - a) * k;
+const ease = (k) => k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+const STEPS = [
+  { t: '叫料暫存區：鑽入料架並頂升', ref: '1F 叫料暫存區',
+    d: 'AMR 從料架長邊方向鑽入底部（AMR 高 265 mm，料架頂升面 285 mm），定位後電動頂升，料架腳輪離地。' },
+  { t: '行駛至電梯外等待點', ref: '一般節點 → 電梯外控制節點',
+    d: '負載行駛（最高 1.0 m/s）。轉彎點原地旋轉時，料架對角掃掠圓約 Ø1.44 m，遠大於 AMR 本體 Ø0.85 m，因此料架不能做太大，通道與電梯廳需預留旋轉空間。' },
+  { t: '外呼電梯 → 開門', ref: 'Fleet §5.12.2：CEA 自訂邊動作「外呼」',
+    d: '在電梯外節點觸發外呼。電梯有門禁刷卡機，需由電梯介面廠商以旁路／解鎖訊號直接控梯（訊號待總務確認）。電梯到 1F 後開門。' },
+  { t: '下發換層指令 → 直線進梯', ref: 'Fleet §5.12.2：進入電梯節點',
+    d: '電梯內沒有 Wi-Fi，進梯前先把「換層＋目的樓層」任務下發給 AMR，斷線期間仍能自行完成。AMR 直線進入電梯節點，車廂內不旋轉。' },
+  { t: '內呼 → 關門 → 換層', ref: 'Fleet §5.12.2：CEA「內呼」、樓層切換',
+    d: '在電梯節點觸發內呼，關門後車廂上升至目的樓層；AMR 同步切換到該樓層地圖（電梯節點在各層使用相同節點標籤）。' },
+  { t: '開門 → 出梯 → 牆碼重定位 → 釋放電梯', ref: 'Fleet §5.12.2：牆碼定位、釋放電梯',
+    d: '目的樓層開門，AMR 直線退出車廂，於電梯口掃描牆碼重新定位並恢復網路連線，之後釋放電梯（關門、供他人使用）。' },
+  { t: '送達產線站點 → 放下料架 → 退出', ref: '產線線邊停放點',
+    d: 'AMR 行駛到線邊料架停放點，降下頂升盤把料架放穩，再從料架底部退出，可接續回程或下一個任務。' },
+];
+
+function makeTimeline(dest) {
+  const segs = [];
+  const add = (step, dur, fn, key) => segs.push({ step, dur, fn, key: !!key });
+  const move = (x, z) => (s, k, s0) => { s.x = lerp(s0.x, x, ease(k)); s.z = lerp(s0.z, z, ease(k)); };
+  const rot = (yaw) => (s, k, s0) => { s.yaw = lerp(s0.yaw, yaw, ease(k)); s.ring = s.carry; };
+  const lift = (to) => (s, k, s0) => { s.lift = lerp(s0.lift, to, ease(k)); };
+  const hold = (f) => (s, k) => f && f(s, k);
+  // step 1
+  add(0, 2.4, move(...P.staging));
+  add(0, 1.6, (s, k, s0) => { s.carry = true; lift(CONFIG.amr.liftStroke)(s, k, s0); }, true);
+  // step 2
+  add(1, 4.5, move(P.turn1F[0], P.staging[1]));
+  add(1, 2.2, rot(Math.PI / 2), true);
+  add(1, 2.4, move(...P.liftWait));
+  // step 3
+  add(2, 1.2, hold((s) => { s.call = true; }));
+  add(2, 1.6, (s, k) => { s.call = true; s.doors[0] = ease(k); }, true);
+  // step 4
+  add(3, 1.6, hold((s) => { s.net = 'pre'; }));
+  add(3, 2.6, (s, k, s0) => { move(...P.liftNode)(s, k, s0); s.net = s.z < CONFIG.lobbyWallZ - 0.6 ? 'off' : 'pre'; }, true);
+  // step 5
+  add(4, 1.3, (s, k) => { s.net = 'off'; s.doors[0] = 1 - ease(k); });
+  add(4, 2.4 * dest, (s, k) => { s.net = 'off'; s.cab = lerp(0, dest, ease(k)); s.level = s.cab; s.call = false; }, true);
+  add(4, 1.0, hold((s) => { s.net = 'off'; }));
+  // step 6
+  add(5, 1.5, (s, k) => { s.net = 'off'; s.doors[dest] = ease(k); });
+  add(5, 2.6, (s, k, s0) => { move(...P.liftWait)(s, k, s0); s.net = s.z > CONFIG.lobbyWallZ ? 're' : 'off'; });
+  add(5, 1.6, hold((s) => { s.net = 're'; s.scan = true; }), true);
+  add(5, 1.3, (s, k) => { s.net = 'on'; s.doors[dest] = 1 - ease(k); });
+  // step 7
+  add(6, 2.2, rot(0));
+  add(6, 3.8, move(P.turnLine[0], P.liftWait[1]));
+  add(6, 2.2, rot(-Math.PI / 2));
+  add(6, 2.4, move(...P.drop));
+  add(6, 1.6, (s, k, s0) => { lift(0)(s, k, s0); if (k >= 1) s.carry = false; }, true);
+  add(6, 2.2, (s, k, s0) => { s.carry = false; move(...P.exit)(s, k, s0); });
+  // precompute start states
+  let s = initState();
+  let t = 0;
+  for (const g of segs) {
+    g.t0 = t; g.s0 = cloneState(s);
+    const e = cloneState(s); resetTransient(e); g.fn(e, 1, g.s0);
+    if (!e.carry && g.s0.carry) e.rack = { lv: e.level, x: e.x, z: e.z, yaw: e.yaw };
+    s = e; t += g.dur;
+  }
+  return { segs, T: t, dest };
+}
+function initState() {
+  return { level: 0, x: P.home1F[0], z: P.home1F[1], yaw: Math.PI, lift: 0, carry: false,
+    rack: { lv: 0, x: P.staging[0], z: P.staging[1], yaw: Math.PI }, cab: 0, doors: CONFIG.floors.map(() => 0),
+    net: 'on', call: false, ring: false, scan: false, step: 0 };
+}
+function cloneState(s) { return { ...s, rack: { ...s.rack }, doors: [...s.doors] }; }
+function resetTransient(s) { s.ring = false; s.scan = false; s.call = false; }
+function stateAt(tl, t) {
+  t = Math.max(0, Math.min(tl.T, t));
+  let g = tl.segs[tl.segs.length - 1];
+  for (const sg of tl.segs) if (t < sg.t0 + sg.dur) { g = sg; break; }
+  const s = cloneState(g.s0); resetTransient(s);
+  const k = Math.min(1, (t - g.t0) / g.dur);
+  g.fn(s, k, g.s0);
+  if (!s.carry && g.s0.carry) s.rack = { lv: s.level, x: s.x, z: s.z, yaw: s.yaw };
+  s.step = g.step;
+  return s;
+}
+function stepTime(tl, step) {
+  const g = tl.segs.find(sg => sg.step === step && sg.key);
+  return g.t0 + g.dur * (step === 0 || step === 6 ? 0.98 : 0.55);
+}
+
+let dest = 1;
+let tl = makeTimeline(dest);
+let simT = 0, playing = false;
+function rebuildPaths() {
+  pathGroups.forEach(g => g.parent.remove(g)); pathGroups.length = 0;
+  drawPath(0, [P.home1F, P.staging, [P.turn1F[0], P.staging[1]], P.liftWait, P.liftNode]);
+  drawPath(dest, [P.liftNode, P.liftWait, [P.turnLine[0], P.liftWait[1]], P.drop]);
+}
+rebuildPaths();
+
+// ================= apply state =================
+const NET = {
+  on: ['Wi-Fi 連線', 'on'], pre: ['已預先下發換層任務', 'pre'], off: ['梯內離線（自行執行）', 'off'], re: ['重新上線＋牆碼定位', 're'],
+};
+let lastStep = -1, cur = null;
+function apply(s) {
+  cur = s;
+  const y = fy(s.level);
+  amr.position.set(s.x, y, s.z);
+  amr.rotation.y = s.yaw;
+  amr.userData.lift.position.y = s.lift;
+  const rackRise = Math.max(0, s.lift - CLEAR);
+  if (s.carry) { rack.position.set(s.x, y + rackRise, s.z); rack.rotation.y = s.yaw; }
+  else { rack.position.set(s.rack.x, fy(s.rack.lv), s.rack.z); rack.rotation.y = s.rack.yaw; }
+  cabins[0].position.y = fy(s.cab);
+  CONFIG.floors.forEach((f, lv) => { setDoor(0, lv, s.doors[lv]); setDoor(1, lv, 0); });
+  floorGroups.forEach((g, lv) => { g.userData.callLamp.material = s.call && lv === 0 ? mat.callLampOn : mat.callLamp; });
+  ringGroup.visible = s.ring;
+  if (s.ring) ringGroup.position.set(s.x, y + 0.015, s.z);
+  scanBeam.visible = s.scan;
+  if (s.scan) {
+    const wc = floorGroups[Math.round(s.level)].userData.wallCode.getWorldPosition(new THREE.Vector3());
+    const from = new THREE.Vector3(s.x, y + 0.2, s.z);
+    scanBeam.position.copy(from).lerp(wc, 0.5);
+    scanBeam.quaternion.setFromUnitVectors(_up, from.clone().sub(wc).normalize());
+    scanBeam.scale.set(1, from.distanceTo(wc) / 1.3, 1);
+  }
+  const [nt, nc] = NET[s.net];
+  amrLabel.element.innerHTML = `KMP 400i<br><span class="chip ${nc}">${nt}</span>`;
+  // sidebar
+  if (s.step !== lastStep) {
+    lastStep = s.step;
+    const st = STEPS[s.step];
+    document.getElementById('scNo').textContent = `步驟 ${s.step + 1} / ${STEPS.length}`;
+    document.getElementById('scTitle').textContent = st.t.replace('目的樓層', CONFIG.floors[dest].label);
+    document.getElementById('scDesc').textContent = st.d;
+    document.getElementById('scRef').textContent = '對應：' + st.ref;
+    document.querySelectorAll('#stepBtns button').forEach((b, i) => { b.classList.toggle('on', i === s.step); b.classList.toggle('done', i < s.step); });
+    document.querySelectorAll('#flowList li').forEach((li, i) => li.classList.toggle('on', i === s.step));
+  }
+  const lvR = Math.round(s.level);
+  const inCab = Math.abs(s.x - P.liftNode[0]) < 0.05 && s.z < CONFIG.lobbyWallZ - 0.6;
+  document.getElementById('stFloor').textContent = inCab ? `電梯內（${s.level % 1 === 0 ? CONFIG.floors[lvR].label : '移動中'}）` : CONFIG.floors[lvR].label;
+  document.getElementById('stLift').textContent = s.lift > 0.03 ? '頂升中（料架離地）' : (s.carry ? '對位中' : '下降');
+  document.getElementById('stNet').innerHTML = `<span class="chip ${nc}">${nt}</span>`;
+  const anyOpen = s.doors.findIndex(d => d > 0.05);
+  document.getElementById('stLiftCar').textContent = (s.cab % 1 === 0 ? `停 ${CONFIG.floors[s.cab].label}` : '運行中') + (anyOpen >= 0 ? '・開門' : '・關門');
+  updateVisibility();
+}
+
+// ================= floor visibility & labels =================
+let floorMode = 'all';
+function focusFloor() {
+  if (floorMode === 'all' || floorMode === 'follow') return cur ? Math.round(cur.level) : 0;
+  return floorMode;
+}
+function updateVisibility() {
+  const f = focusFloor();
+  floorGroups.forEach((g, lv) => { g.visible = floorMode === 'all' || lv === f; });
+  shaftGroup.visible = floorMode === 'all';
+  // in single-floor views only show a cabin that is actually at (or passing) the shown floor
+  cabins.forEach(c => { c.visible = floorMode === 'all' || Math.abs(c.position.y - fy(f)) < CONFIG.floorSpacing * 0.5; });
+  for (const l of allLabels) {
+    const fl = l.userData.floor;
+    let vis = true;
+    if (fl !== null) vis = floorGroups[fl].visible && (!l.userData.minor || fl === f);
+    if (l.userData.detail && floorMode === 'all' && viewMode === 'oblique') vis = false;
+    if (l.userData.special === '2f') vis = floorMode === 'all' && (viewMode === 'oblique' || viewMode === 'section');
+    // CSS2DRenderer does not hide labels of hidden parents, so walk up explicitly
+    let p = l.parent;
+    while (p && vis) { if (!p.visible) vis = false; p = p.parent; }
+    l.visible = vis;
+  }
+}
+
+// ================= camera views =================
+let viewMode = 'oblique';
+function viewPose(name) {
+  const s = cur || initState();
+  const y = fy(s.level);
+  if (name === 'top') return { pos: [8.2, y + 27, 0.7], tgt: [8.2, y, 0.4] };
+  if (name === 'follow') return { pos: [s.x + 5.2, y + 4.2, s.z + 6.0], tgt: [s.x, y + 0.7, s.z] };
+  // side elevation of the shaft from -x: nothing but shaft posts between camera and cabin
+  if (name === 'section') { const cy = fy(s.cab); return { pos: [-7.5, cy + 2.6, -2.0], tgt: [2.4, cy + 1.0, -5.3] }; }
+  // from front-left so the shaft (back-left) is not hidden behind the line stations (front-right)
+  return { pos: [-12.5, fy(1) + 14.5, 28], tgt: [7.0, fy(1) - 0.6, 0] };
+}
+let tween = null;
+function setView(name, instant = false) {
+  viewMode = name;
+  document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('on', b.dataset.view === name));
+  updateVisibility();
+  // overview angles look at the shaft through the lobby wall: thin it out there, keep it solid when following the AMR
+  const see = name !== 'follow';
+  mat.wall.opacity = see ? 0.22 : 0.55;
+  mat.doorA.opacity = mat.doorB.opacity = see ? 0.45 : 1;
+  const v = viewPose(name);
+  const to = { pos: new THREE.Vector3(...v.pos), tgt: new THREE.Vector3(...v.tgt) };
+  if (instant) { camera.position.copy(to.pos); controls.target.copy(to.tgt); controls.update(); tween = null; return; }
+  tween = { t: 0, from: { pos: camera.position.clone(), tgt: controls.target.clone() }, to };
+}
+
+// ================= UI wiring =================
+const scrub = document.getElementById('scrub');
+const btnPlay = document.getElementById('btnPlay');
+function setTime(t) {
+  simT = Math.max(0, Math.min(tl.T, t));
+  apply(stateAt(tl, simT));
+  scrub.value = Math.round(simT / tl.T * 1000);
+}
+function setPlaying(p) {
+  playing = p;
+  btnPlay.textContent = p ? '❚❚ 暫停' : '▶ 播放';
+}
+btnPlay.addEventListener('click', () => { if (!playing && simT >= tl.T) setTime(0); setPlaying(!playing); });
+scrub.addEventListener('input', () => { setPlaying(false); setTime(scrub.value / 1000 * tl.T); });
+const stepBtns = document.getElementById('stepBtns');
+const flowList = document.getElementById('flowList');
+STEPS.forEach((st, i) => {
+  const b = document.createElement('button');
+  b.textContent = `${i + 1} ${st.t.split('：')[0].split(' → ')[0]}`;
+  b.title = st.t;
+  b.addEventListener('click', () => setPhase(i + 1));
+  stepBtns.appendChild(b);
+  const li = document.createElement('li');
+  li.innerHTML = `<b>${st.t}</b><div class="sub">${st.ref}</div>`;
+  li.addEventListener('click', () => setPhase(i + 1));
+  flowList.appendChild(li);
+});
+{
+  const li = document.createElement('li');
+  li.innerHTML = `<b>目的樓層切換（3F／4F）</b><div class="sub">上方「目的樓層」切換；3F→4F 跨層亦為步驟 3～6 同一流程</div>`;
+  li.style.cursor = 'default';
+  flowList.appendChild(li);
+}
+function setPhase(step) {   // 1-based
+  setPlaying(false);
+  setTime(stepTime(tl, step - 1));
+  if (viewMode === 'follow' || viewMode === 'section' || viewMode === 'top') setView(viewMode);
+}
+function setDest(lv) {
+  dest = lv;
+  const keepStep = cur ? cur.step : 0;
+  tl = makeTimeline(dest);
+  rebuildPaths();
+  document.querySelectorAll('#destSeg button').forEach(b => b.classList.toggle('on', +b.dataset.dest === lv));
+  lastStep = -1;
+  setTime(Math.min(simT, tl.T));
+  if (keepStep && cur.step !== keepStep) setTime(stepTime(tl, keepStep));
+}
+const destSeg = document.getElementById('destSeg');
+CONFIG.floors.forEach((f, lv) => {
+  if (lv === 0) return;
+  const b = document.createElement('button');
+  b.dataset.dest = lv; b.textContent = f.label;
+  b.addEventListener('click', () => setDest(lv));
+  destSeg.appendChild(b);
+});
+const floorSeg = document.getElementById('floorSeg');
+CONFIG.floors.forEach((f, lv) => {
+  const b = document.createElement('button');
+  b.dataset.floor = lv; b.textContent = f.label;
+  floorSeg.appendChild(b);
+});
+function setFloors(m) {
+  floorMode = (m === 'all' || m === 'follow') ? m : +m;
+  document.querySelectorAll('#floorSeg button').forEach(b => b.classList.toggle('on', b.dataset.floor === String(m)));
+  updateVisibility();
+}
+floorSeg.querySelectorAll('button').forEach(b => b.addEventListener('click', () => setFloors(b.dataset.floor)));
+document.querySelectorAll('#viewSeg button').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+document.querySelectorAll('#tabs button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'pane-' + b.dataset.tab));
+}));
+document.getElementById('specStroke').textContent = `${Math.round(CONFIG.amr.liftStroke * 1000)} mm（本頁假設）`;
+document.getElementById('specCab').textContent = `${E.cabinW * 1000} × ${E.cabinD * 1000} mm（本頁假設）`;
+document.getElementById('specDoor').textContent = `${E.doorW * 1000} mm（本頁假設）`;
+
+// ================= resize & loop =================
+function resize() {
+  const w = stage.clientWidth, h = stage.clientHeight;
+  renderer.setSize(w, h); labelRenderer.setSize(w, h);
+  camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+setDest(1);
+setTime(0);
+setView('oblique', true);
+
+const clock = new THREE.Clock();
+const _prevTgt = new THREE.Vector3();
+function loop() {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  if (playing) {
+    setTime(simT + dt);
+    if (simT >= tl.T) setPlaying(false);
+  }
+  if (tween) {
+    tween.t = Math.min(1, tween.t + dt / 0.8);
+    const k = 1 - Math.pow(1 - tween.t, 3);
+    camera.position.lerpVectors(tween.from.pos, tween.to.pos, k);
+    controls.target.lerpVectors(tween.from.tgt, tween.to.tgt, k);
+    if (tween.t >= 1) tween = null;
+  } else if ((viewMode === 'follow' || viewMode === 'section') && cur) {
+    // keep the user's orbit offset, just slide the rig along with the AMR / cabin
+    const v = viewPose(viewMode);
+    _prevTgt.copy(controls.target);
+    controls.target.set(...v.tgt);
+    camera.position.add(controls.target.clone().sub(_prevTgt));
+  }
+  controls.update();
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+  if (!window.__sim.ready) window.__sim.ready = true;
+  requestAnimationFrame(loop);
+}
+window.__sim = {
+  ready: false, setTime, setPhase, setDest, setFloors, play: () => setPlaying(true), pause: () => setPlaying(false),
+  setView: (v) => setView(v, true), get duration() { return tl.T; }, getState: () => cur,
+};
+window.setPhase = setPhase;
+window.setTime = setTime;
+loop();
+</script>
+</body>
+</html>
